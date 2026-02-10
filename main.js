@@ -1,12 +1,113 @@
 import { VibeKanbanWebCompanion } from 'vibe-kanban-web-companion';
 import { format, isPast, startOfDay } from 'date-fns';
 
+// Task type definitions with color mapping
+const TASK_TYPES = {
+    general: { label: 'General', color: '#9ca3af' },
+    work: { label: 'Work', color: '#3b82f6' },
+    chores: { label: 'Chores', color: '#f97316' },
+    gaming: { label: 'Gaming', color: '#8b5cf6' },
+    personal: { label: 'Personal', color: '#ec4899' }
+};
+
 // Storage configuration
 const STORAGE_KEYS = {
     TODOS: 'todoApp_todos',
     NEXT_ID: 'todoApp_nextId',
-    FILTER: 'todoApp_currentFilter'
+    FILTER: 'todoApp_currentFilter',
+    THEME: 'theme'
 };
+
+// ==================== THEME MANAGEMENT ====================
+// Theme functions for dark mode toggle feature
+// Manages CSS custom properties for light/dark theming
+
+/**
+ * Initialize theme on page load
+ * Loads saved preference from localStorage or detects system preference
+ * Called before other initialization (T011)
+ */
+function initTheme() {
+    try {
+        // Try to load saved theme preference
+        const savedTheme = localStorage.getItem(STORAGE_KEYS.THEME);
+
+        if (savedTheme === 'light' || savedTheme === 'dark') {
+            applyTheme(savedTheme);
+            return;
+        }
+    } catch (error) {
+        // localStorage unavailable (private mode, quota exceeded)
+        // Continue to system preference fallback
+    }
+
+    // No saved preference or invalid value; detect system preference
+    const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+    applyTheme(prefersDark ? 'dark' : 'light');
+}
+
+/**
+ * Apply theme to the page
+ * Adds/removes .dark-mode class on <html> element
+ * Persists preference to localStorage (gracefully handles errors)
+ */
+function applyTheme(theme) {
+    if (theme !== 'light' && theme !== 'dark') {
+        console.warn('Invalid theme:', theme);
+        return;
+    }
+
+    const htmlElement = document.documentElement;
+
+    // Apply theme class to root element
+    if (theme === 'dark') {
+        htmlElement.classList.add('dark-mode');
+    } else {
+        htmlElement.classList.remove('dark-mode');
+    }
+
+    // Persist to localStorage (gracefully fail if unavailable)
+    try {
+        localStorage.setItem(STORAGE_KEYS.THEME, theme);
+    } catch (error) {
+        // Private mode or quota exceeded; continue without persistence
+        console.warn('Could not save theme preference:', error);
+    }
+
+    // Update toggle button appearance
+    updateToggleButton(theme);
+}
+
+/**
+ * Toggle between light and dark modes
+ * Called on toggle button click (T012)
+ */
+function toggleTheme() {
+    const currentTheme = getCurrentTheme();
+    const newTheme = currentTheme === 'dark' ? 'light' : 'dark';
+    applyTheme(newTheme);
+}
+
+/**
+ * Get current theme from DOM
+ * Returns 'dark' or 'light'
+ */
+function getCurrentTheme() {
+    return document.documentElement.classList.contains('dark-mode') ? 'dark' : 'light';
+}
+
+/**
+ * Update toggle button appearance based on current theme
+ * Shows moon (🌙) when light, sun (☀️) when dark
+ */
+function updateToggleButton(theme) {
+    const button = document.getElementById('themeToggle');
+    if (button) {
+        button.textContent = theme === 'dark' ? '☀️' : '🌙';
+    }
+}
+
+// ==================== END THEME MANAGEMENT ====================
 
 // Storage utility functions - Save operations
 function saveTodos() {
@@ -46,7 +147,8 @@ function isValidTodo(todo) {
            typeof todo.id === 'number' &&
            typeof todo.text === 'string' &&
            typeof todo.completed === 'boolean' &&
-           (todo.dueDate === undefined || typeof todo.dueDate === 'string');
+           (todo.dueDate === undefined || typeof todo.dueDate === 'string') &&
+           (todo.type === undefined || typeof todo.type === 'string');
 }
 
 function loadTodos() {
@@ -138,8 +240,17 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 function init() {
+    // Initialize theme first (before rendering)
+    initTheme();
+
     // Load persisted state first
     initializeState();
+
+    // Wire up theme toggle button (T012)
+    const themeToggle = document.getElementById('themeToggle');
+    if (themeToggle) {
+        themeToggle.addEventListener('click', toggleTheme);
+    }
 
     // Wire up add button
     const addBtn = document.getElementById('addBtn');
@@ -172,6 +283,7 @@ function initVibeKanban() {
 function addTodo() {
     const input = document.getElementById('todoInput');
     const dueDateInput = document.getElementById('dueDateInput');
+    const typeSelect = document.getElementById('typeSelect');
     const text = input.value.trim();
 
     if (text === '') return;
@@ -179,7 +291,8 @@ function addTodo() {
     const newTodo = {
         id: nextId++,
         text: text,
-        completed: false
+        completed: false,
+        type: typeSelect ? typeSelect.value : 'general'
     };
 
     // Add optional due date if provided
@@ -191,6 +304,7 @@ function addTodo() {
 
     input.value = '';
     dueDateInput.value = '';
+    if (typeSelect) typeSelect.value = 'general';
     saveState();
     renderTodos();
 }
@@ -275,9 +389,14 @@ function renderTodos() {
             dueDateHtml = `<span class="due-date">${formatted}${overdue}</span>`;
         }
 
+        const taskType = todo.type || 'general';
+        const typeLabel = TASK_TYPES[taskType]?.label || 'General';
+        const typeBadgeHtml = `<span class="todo-type-badge badge-${taskType}">${typeLabel}</span>`;
+
         li.innerHTML = `
             <input type="checkbox" class="todo-checkbox" ${todo.completed ? 'checked' : ''}>
             <span class="todo-text">${escapeHtml(todo.text)}</span>
+            ${typeBadgeHtml}
             ${dueDateHtml}
             <button class="todo-delete">Delete</button>
         `;

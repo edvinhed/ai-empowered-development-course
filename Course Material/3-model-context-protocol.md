@@ -116,7 +116,8 @@ This is what MCP enables: **frictionless access to external capabilities**.
 4. Ask Claude to implement due dates:
    ```
    Add due dates to todos using date-fns. Each todo should have an optional
-   due date that's formatted nicely in the UI. Add the ability to sort todos
+   due date that's formatted nicel
+   y in the UI. Add the ability to sort todos
    by due date (upcoming first). Use Context7 if you need specific date-fns
    examples or edge cases.
    ```
